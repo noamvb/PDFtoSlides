@@ -91,7 +91,7 @@ async function probe(entry) {
       entry.lastError = null;
       revalidateRange(entry);
     } finally {
-      await doc.destroy();
+      await doc.loadingTask.destroy();
     }
   } catch (err) {
     const e = /** @type {PdfError} */ (err);
@@ -137,7 +137,7 @@ function scheduleEstimate() {
 /** Measure one real page per file at the current settings, then extrapolate. */
 async function runEstimate() {
   if (state.converting) return;
-  const key = `${state.settings.quality}:${state.settings.format}:${state.settings.optimize}`;
+  const key = `${state.settings.quality}:${state.settings.format}:${state.settings.optimize}:${state.settings.textMode}`;
   for (const entry of state.entries) {
     if (entry.status !== "ready" || entry.sampleKey === key) continue;
     try {
@@ -152,7 +152,7 @@ async function runEstimate() {
         entry.sampleBytes = samples;
         entry.sampleKey = key;
       } finally {
-        await doc.destroy();
+        await doc.loadingTask.destroy();
       }
     } catch (err) {
       log.warn(`Size estimate failed for ${entry.file.name}: ${/** @type {Error} */ (err).message}`);
@@ -190,6 +190,7 @@ function renderOpts() {
     dpi: QUALITY_DPI[s.quality],
     mime: s.format === "png" ? "image/png" : "image/jpeg",
     quality: s.optimize ? 0.82 : 0.92,
+    textMode: s.textMode,
   };
 }
 
@@ -236,12 +237,13 @@ async function convertAll() {
     const pagesHere = pagesOf(entry);
     try {
       const opts = renderOpts();
-      const { blob, filename, slideCount } = await convertPdf(
+      const { blob, filename, slideCount, textPages, keptPages } = await convertPdf(
         { file: entry.file, password: entry.password ?? undefined, pages: entry.pages },
         {
           quality: state.settings.quality,
           mime: opts.mime,
           jpegQuality: opts.quality,
+          textMode: opts.textMode,
           signal: state.abort.signal,
           onProgress: (p) => {
             const isPackaging = p.phase === "packaging";
@@ -259,6 +261,10 @@ async function convertAll() {
       entry.outputName = written;
       entry.status = "done";
       entry.message = `${slideCount} slide${slideCount === 1 ? "" : "s"} · ${formatBytes(blob.size)}`;
+      if (state.settings.textMode === "editable") {
+        entry.message += ` · editable text on ${textPages} of ${slideCount}`;
+        if (keptPages > 0) entry.message += `, ${keptPages} kept as picture${keptPages === 1 ? "" : "s"}`;
+      }
       result.ok++;
       result.names.push(written);
       log.info(`Converted ${entry.file.name} -> ${written} (${slideCount} slides, ${blob.size} bytes)`);
@@ -633,6 +639,12 @@ function wire() {
     saveSettings(state.settings);
     invalidateSamples();
   });
+  $("#text-mode").addEventListener("change", (e) => {
+    const value = /** @type {HTMLSelectElement} */ (e.target).value;
+    state.settings.textMode = value === "editable" ? "editable" : "image";
+    saveSettings(state.settings);
+    invalidateSamples();
+  });
   $("#optimize").addEventListener("change", (e) => {
     state.settings.optimize = /** @type {HTMLInputElement} */ (e.target).checked;
     saveSettings(state.settings);
@@ -697,6 +709,7 @@ function applySettingsToUi() {
   if (q) /** @type {HTMLInputElement} */ (q).checked = true;
   /** @type {HTMLSelectElement} */ ($("#format")).value = state.settings.format;
   /** @type {HTMLInputElement} */ ($("#optimize")).checked = state.settings.optimize;
+  /** @type {HTMLSelectElement} */ ($("#text-mode")).value = state.settings.textMode;
 }
 
 export async function start() {

@@ -1,0 +1,64 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 2 /Kids [9 0 R 11 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica>>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold>>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman>>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Times-BoldItalic>>
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier>>
+endobj
+8 0 obj
+<< /Length 130 >>
+stream
+BT /F1 20 Tf 72 700 Td (Rotated page zeta) Tj ET
+BT /F3 11 Tf 72 400 Td (Lower text eta) Tj ET
+0 0.6 0 rg 300 100 200 150 re f 0 g
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate 90 /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R >> >> /Contents 8 0 R >>
+endobj
+10 0 obj
+<< /Length 225 >>
+stream
+BT /F2 36 Tf 60 500 Td (Big Title theta) Tj ET
+BT /F1 8 Tf 60 450 Td (tiny print iota) Tj ET
+BT /F1 14 Tf 0 1 -1 0 700 100 Tm (Vertical kappa) Tj ET
+BT /F3 16 Tf 0.7071 0.7071 -0.7071 0.7071 150 150 Tm (Diagonal lambda) Tj ET
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612]  /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R >> >> /Contents 10 0 R >>
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000122 00000 n 
+0000000191 00000 n 
+0000000265 00000 n 
+0000000336 00000 n 
+0000000412 00000 n 
+0000000479 00000 n 
+0000000660 00000 n 
+0000000837 00000 n 
+0000001114 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+1283
+%%EOF

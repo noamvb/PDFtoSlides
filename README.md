@@ -35,19 +35,23 @@ dist/PDFtoSlides.html      ~4.7 MB, works offline, Windows and macOS alike
 
 ### What it deliberately does not do
 
-Text is **not** reconstructed as editable PowerPoint text. Each page becomes a
-picture. That is the whole point: it is the only way to guarantee that fonts,
-equations, diagrams, annotations and unusual layouts survive exactly as drawn.
-A slide made this way cannot be edited in Google Slides beyond moving or
+By default (**Image only**) text is **not** reconstructed as editable PowerPoint
+text. Each page becomes a picture. That is the only way to guarantee that
+fonts, equations, diagrams, annotations and unusual layouts survive exactly as
+drawn. A slide made this way cannot be edited in Google Slides beyond moving or
 cropping the image.
+
+An optional **Editable text** setting (beta) trades some fidelity for text you
+can select, copy and edit. See "Editable text mode" below.
 
 There is no OCR, no vector reconstruction, no Google Drive integration, no
 telemetry and no network access of any kind.
 
 ## How PDF pages are represented inside the .pptx
 
-Each slide holds exactly one full-bleed picture and nothing else — no text
-boxes, no placeholders, no speaker notes. The slide background is white.
+In the default Image only mode each slide holds exactly one full-bleed picture
+and nothing else — no text boxes, no placeholders, no speaker notes. The slide
+background is white. (Editable text mode adds text boxes; see below.)
 
 **Slide size.** PowerPoint stores one slide size for the entire presentation,
 while a PDF may vary its page size page by page. The strategy is:
@@ -151,10 +155,45 @@ Choosing a folder uses the File System Access API, which only Chromium browsers
 implement. Everywhere else the finished files arrive through the normal
 download flow. Chrome asks once per batch for permission to save multiple files.
 
+## Editable text mode
+
+Settings → Text → **Editable text** (beta) keeps the picture as the slide
+background but leaves the PDF's own text out of it, and places that text as
+native PowerPoint text boxes at the original positions. They are real text, so
+Google Slides can select, copy, search and edit them. Nothing is sent anywhere
+and there is no OCR.
+
+How it works: pdf.js reports each run of text with its position, size and
+rotation, and its `operationsFilter` render option skips only the glyph-drawing
+operators, so lines, fills, images and everything else are still in the picture.
+A page is converted this way only when every drawn glyph is also reported as
+text; otherwise it **stays a plain picture** (nothing is lost, nothing is
+duplicated) and the finished-file line says how many pages were kept as pictures.
+
+Limits, stated plainly:
+
+- **Not the same look.** The original fonts are not embedded. Each box uses
+  Arial, Times New Roman or Courier New (bold/italic guessed from the font
+  name), so widths, spacing, kerning and line breaks differ. Each run is its own
+  non-wrapping box, not a paragraph.
+- **Text is always black.** Original text colour, opacity, outlines and
+  gradients are not carried over, so white text on a dark background becomes
+  black text on it. Use Image only for such pages.
+- **Scans stay pictures.** A scanned page has no text to extract. A scan with a
+  hidden OCR layer is detected (invisible text render mode) and kept as a
+  picture rather than showing that layer. Text used as a clipping path is kept
+  as a picture too.
+- **Unusual text** (mirrored text, text that cannot be matched to what is drawn,
+  text in form fields/annotations) keeps the whole page as a picture.
+- A page with text that starts outside its visible edge stays a picture, so
+  partially clipped text is preserved.
+- Verified here with local PPTX and browser tests only, not by opening the
+  files in Google Slides.
+
 ## Known limitations
 
-- **The output is images, not text.** Nothing in the resulting deck is
-  selectable or searchable. This is by design; see above.
+- **By default the output is images, not text.** Nothing in the resulting deck
+  is selectable or searchable unless you choose Editable text; see below.
 - **File size.** A long, image-heavy PDF makes a large deck. A 121-page scanned
   document at 200 DPI produced 48 MB. Google Slides refuses uploads over
   100 MB, so the app estimates the size up front and offers to reduce quality.

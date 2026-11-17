@@ -1,6 +1,7 @@
 import { CODES, PdfError } from "../core/errors.js";
 import { scaleForDpi } from "../core/quality.js";
-import { getPdfjs, getStandardFontDataFactory, getCMapReaderFactory } from "./pdfjs.js";
+import { planEditableText } from "./editableText.js";
+import { getPdfjs, getBinaryDataOptions } from "./pdfjs.js";
 
 /**
  * Open a PDF. `data` is consumed by pdf.js; callers must pass a fresh copy for
@@ -11,18 +12,8 @@ import { getPdfjs, getStandardFontDataFactory, getCMapReaderFactory } from "./pd
 export async function openPdf(data, password) {
   try {
     const pdfjs = await getPdfjs();
-    const StandardFontDataFactory = getStandardFontDataFactory();
-    const options = {
-      data,
-      password,
-      useSystemFonts: !StandardFontDataFactory,
-    };
-    if (StandardFontDataFactory) options.StandardFontDataFactory = StandardFontDataFactory;
-    const CMapReaderFactory = getCMapReaderFactory();
-    if (CMapReaderFactory) {
-      options.CMapReaderFactory = CMapReaderFactory;
-      options.cMapPacked = true;
-    }
+    // fontExtraProperties keeps PDF font names, which Editable text uses to pick bold/italic.
+    const options = { data, password, fontExtraProperties: true, ...getBinaryDataOptions() };
     return await pdfjs.getDocument(options).promise;
   } catch (cause) {
     if (cause instanceof PdfError) throw cause;
@@ -55,7 +46,7 @@ export async function readPageSizes(doc) {
   return sizes;
 }
 
-export async function renderPage(doc, pageNumber, { dpi, mime, quality }) {
+export async function renderPage(doc, pageNumber, { dpi, mime, quality, textMode }) {
   let page;
   let canvas;
   try {
@@ -79,14 +70,20 @@ export async function renderPage(doc, pageNumber, { dpi, mime, quality }) {
     if (!context) throw new Error("Canvas 2D context is unavailable.");
     context.fillStyle = "#FFFFFF";
     context.fillRect(0, 0, width, height);
-    await page.render({ canvasContext: context, viewport, canvas }).promise;
+    const plan = textMode === "editable" ? await planEditableText(page, (await getPdfjs()).OPS) : undefined;
+    await page.render({
+      canvasContext: context, viewport, canvas, operationsFilter: plan?.operationsFilter,
+    }).promise;
     const blob = await new Promise((resolve, reject) => {
       canvas.toBlob((result) => {
         if (result) resolve(result);
         else reject(new PdfError(CODES.RENDER_FAILED, "A page could not be rendered."));
       }, mime, quality);
     });
-    return { pageNumber, blob, mime, widthPt: baseViewport.width, heightPt: baseViewport.height };
+    return {
+      pageNumber, blob, mime, widthPt: baseViewport.width, heightPt: baseViewport.height,
+      textRuns: plan?.runs ?? [], textKept: Boolean(plan && !plan.runs),
+    };
   } catch (cause) {
     if (cause instanceof PdfError) throw cause;
     throw new PdfError(CODES.RENDER_FAILED, `Page ${pageNumber} could not be rendered.`, cause);

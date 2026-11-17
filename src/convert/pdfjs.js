@@ -1,4 +1,5 @@
 import { CODES, PdfError } from "../core/errors.js";
+import { binaryDataOptions } from "./binaryData.js";
 
 let pdfjsPromise;
 let pptxPromise;
@@ -55,47 +56,15 @@ export function getPdfjs() {
 }
 
 /**
- * Return the standard-font factory configuration for pdf.js, if assets exist.
- * @returns {object|undefined}
+ * pdf.js document options that serve fonts, CMaps and wasm from embedded assets.
+ * @returns {object}
  */
-export function getStandardFontDataFactory() {
-  const fonts = globalThis.__STANDARD_FONTS__;
-  if (!fonts || typeof fonts !== "object" || Object.keys(fonts).length === 0) {
-    return undefined;
-  }
-  return class StandardFontDataFactory {
-    async fetch({ filename }) {
-      const encoded = fonts[filename];
-      if (typeof encoded !== "string") {
-        throw new Error(`Missing standard font: ${filename}`);
-      }
-      return Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
-    }
-  };
-}
-
-/**
- * Return the CMap factory for CJK documents, if the CMap assets are embedded.
- * Without these, text in Chinese/Japanese/Korean PDFs renders blank.
- * @returns {object|undefined}
- */
-export function getCMapReaderFactory() {
-  const cmaps = globalThis.__CMAPS__;
-  if (!cmaps || typeof cmaps !== "object" || Object.keys(cmaps).length === 0) {
-    return undefined;
-  }
-  return class CMapReaderFactory {
-    async fetch({ name }) {
-      const encoded = cmaps[`${name}.bcmap`];
-      if (typeof encoded !== "string") {
-        throw new Error(`Missing CMap: ${name}`);
-      }
-      return {
-        cMapData: Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0)),
-        isCompressed: true,
-      };
-    }
-  };
+export function getBinaryDataOptions() {
+  return binaryDataOptions({
+    fonts: globalThis.__STANDARD_FONTS__,
+    cmaps: globalThis.__CMAPS__,
+    wasm: globalThis.__PDFJS_WASM__,
+  });
 }
 
 /**

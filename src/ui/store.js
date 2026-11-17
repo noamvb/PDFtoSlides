@@ -14,13 +14,14 @@ const DB_NAME = "pdf-to-slides";
 const DB_STORE = "handles";
 const DIR_KEY = "outputDir";
 
-/** @typedef {{quality:"standard"|"high"|"veryHigh", format:"jpeg"|"png", optimize:boolean}} Settings */
+/** @typedef {{quality:"standard"|"high"|"veryHigh", format:"jpeg"|"png", optimize:boolean, textMode:"image"|"editable"}} Settings */
 
 /** @type {Settings} */
 export const DEFAULT_SETTINGS = Object.freeze({
   quality: "high",
   format: "jpeg",
   optimize: true,
+  textMode: "image",
 });
 
 /** @returns {Settings} */
@@ -33,6 +34,7 @@ export function loadSettings() {
       quality: ["standard", "high", "veryHigh"].includes(parsed.quality) ? parsed.quality : DEFAULT_SETTINGS.quality,
       format: ["jpeg", "png"].includes(parsed.format) ? parsed.format : DEFAULT_SETTINGS.format,
       optimize: typeof parsed.optimize === "boolean" ? parsed.optimize : DEFAULT_SETTINGS.optimize,
+      textMode: ["image", "editable"].includes(parsed.textMode) ? parsed.textMode : DEFAULT_SETTINGS.textMode,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

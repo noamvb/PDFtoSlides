@@ -15,7 +15,7 @@
   "type": "module",
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "pdfjs-dist": "^4.10.38",
+    "pdfjs-dist": "6.4.299",
     "playwright": "^1.63.0",
     "pptxgenjs": "^3.12.0"
   },

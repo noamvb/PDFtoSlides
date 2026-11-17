@@ -1,4 +1,7 @@
 import { CODES } from "../core/errors.js";
+import { addTextBoxes, layoutRuns } from "../core/textLayout.js";
+import { binaryDataOptions } from "./binaryData.js";
+import { planEditableText } from "./editableText.js";
 import { chooseSlideSize, placeOnSlide } from "../core/slideGeometry.js";
 import { estimatePptxBytes } from "../core/sizeEstimate.js";
 
@@ -55,13 +58,14 @@ async function createDeck(slideSize, title) {
   pptx.company = "";
   pptx.author = "PDF to Slides";
   return {
-    async addPage(rendered, placement) {
+    async addPage(rendered, placement, textBoxes) {
       const slide = pptx.addSlide();
       slide.background = { color: "FFFFFF" };
       slide.addImage({
         data: `data:${rendered.mime};base64,${await blobToBase64(rendered.blob)}`,
         x: placement.x, y: placement.y, w: placement.w, h: placement.h,
       });
+      addTextBoxes(slide, textBoxes);
     },
     toBlob() { return pptx.write({ outputType: "blob" }); },
   };
@@ -79,40 +83,20 @@ async function createDeck(slideSize, title) {
  * @param {string} [password]
  */
 function documentParams(bytes, password) {
-  const fonts = globalThis.__STANDARD_FONTS__;
-  const cmaps = globalThis.__CMAPS__;
-  const hasFonts = fonts && typeof fonts === "object" && Object.keys(fonts).length > 0;
-  const hasCmaps = cmaps && typeof cmaps === "object" && Object.keys(cmaps).length > 0;
-
-  const params = { data: bytes, password, useSystemFonts: !hasFonts };
-
-  if (hasFonts) {
-    params.StandardFontDataFactory = class StandardFontDataFactory {
-      async fetch({ filename }) {
-        const encoded = fonts[filename];
-        if (typeof encoded !== "string") throw new Error(`Missing standard font: ${filename}`);
-        return Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
-      }
-    };
-  }
-  if (hasCmaps) {
-    params.cMapPacked = true;
-    params.CMapReaderFactory = class CMapReaderFactory {
-      async fetch({ name }) {
-        const encoded = cmaps[`${name}.bcmap`];
-        if (typeof encoded !== "string") throw new Error(`Missing CMap: ${name}`);
-        return {
-          cMapData: Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)),
-          isCompressed: true,
-        };
-      }
-    };
-  }
-  return params;
+  return {
+    data: bytes,
+    password,
+    fontExtraProperties: true, // PDF font names let Editable text pick bold/italic
+    ...binaryDataOptions({
+      fonts: globalThis.__STANDARD_FONTS__,
+      cmaps: globalThis.__CMAPS__,
+      wasm: globalThis.__PDFJS_WASM__,
+    }),
+  };
 }
 
 async function convert(message) {
-  const { id, bytes, password, pages, dpi, mime, quality, title } = message;
+  const { id, bytes, password, pages, dpi, mime, quality, title, textMode } = message;
   if (checkCancelled(id)) return;
   post({ type: "progress", id, phase: "opening", page: 0, pageCount: 0, estimatedBytes: 0 });
 
@@ -139,6 +123,8 @@ async function convert(message) {
     const slideSize = chooseSlideSize(pageNumbers.map((pageNumber) => sizes[pageNumber - 1]));
     const deck = await createDeck(slideSize, title);
     const sampleBytes = [];
+    let textPages = 0;
+    let keptPages = 0;
     for (let index = 0; index < pageNumbers.length; index += 1) {
       const pageNumber = pageNumbers[index];
       if (checkCancelled(id)) return;
@@ -160,12 +146,17 @@ async function convert(message) {
         if (!context) throw new Error("Canvas 2D context is unavailable.");
         context.fillStyle = "#fff";
         context.fillRect(0, 0, width, height);
-        await page.render({ canvasContext: context, viewport, canvas }).promise;
+        const plan = textMode === "editable" ? await planEditableText(page, self.pdfjsLib.OPS) : undefined;
+        await page.render({
+          canvasContext: context, viewport, canvas, operationsFilter: plan?.operationsFilter,
+        }).promise;
         blob = await canvas.convertToBlob({ type: mime, quality });
-        await deck.addPage(
-          { pageNumber, blob, mime, widthPt: baseViewport.width, heightPt: baseViewport.height },
-          placeOnSlide({ widthPt: baseViewport.width, heightPt: baseViewport.height }, slideSize),
-        );
+        const pageSize = { widthPt: baseViewport.width, heightPt: baseViewport.height };
+        const placement = placeOnSlide(pageSize, slideSize);
+        const textBoxes = layoutRuns(plan?.runs ?? [], pageSize, placement);
+        if (textBoxes.length > 0) textPages += 1;
+        if (plan && !plan.runs) keptPages += 1;
+        await deck.addPage({ pageNumber, blob, mime, ...pageSize }, placement, textBoxes);
       } catch (cause) {
         const error = new Error(`Page ${pageNumber} could not be rendered.`);
         error.__renderError = true;
@@ -190,7 +181,7 @@ async function convert(message) {
     });
     const blob = await deck.toBlob();
     if (checkCancelled(id)) return;
-    post({ type: "done", id, blob, slideCount: pageNumbers.length, slideSize });
+    post({ type: "done", id, blob, slideCount: pageNumbers.length, slideSize, textPages, keptPages });
   } catch (cause) {
     if (cancelled.has(id)) {
       post(cancelledError(id));
@@ -199,7 +190,7 @@ async function convert(message) {
     const [code, message] = mapError(cause);
     post({ type: "error", id, code, message, detail: cause?.stack || String(cause) });
   } finally {
-    if (doc) await doc.destroy();
+    if (doc) await doc.loadingTask.destroy();
     cancelled.delete(id);
   }
 }
@@ -216,6 +207,7 @@ self.onmessage = (event) => {
     // own source.
     globalThis.__STANDARD_FONTS__ = message.standardFonts ?? undefined;
     globalThis.__CMAPS__ = message.cmaps ?? undefined;
+    globalThis.__PDFJS_WASM__ = message.wasm ?? undefined;
     return;
   }
   if (message?.type === "convert") void convert(message);

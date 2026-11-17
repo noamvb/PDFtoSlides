@@ -5,7 +5,7 @@
  *   node build.mjs --dev      -> also writes dist/dev.html with sourcemaps
  *
  * Everything the app needs is embedded: pdf.js and its worker, PptxGenJS,
- * the pdf.js standard fonts and CMaps, the stylesheet and the app code. The
+ * the pdf.js standard fonts, CMaps and wasm decoders, the stylesheet and the app code. The
  * result loads from file:// with no network access of any kind.
  */
 
@@ -42,7 +42,7 @@ async function main() {
   const pdfjsDir = r("node_modules", "pdfjs-dist");
   const t0 = Date.now();
 
-  const [pdfjsSrc, workerSrc, pptxSrc, styles, html, standardFonts, cmaps] = await Promise.all([
+  const [pdfjsSrc, workerSrc, pptxSrc, styles, html, standardFonts, cmaps, wasm] = await Promise.all([
     fs.readFile(path.join(pdfjsDir, "build", "pdf.min.mjs"), "utf8"),
     fs.readFile(path.join(pdfjsDir, "build", "pdf.worker.min.mjs"), "utf8"),
     fs.readFile(r("node_modules", "pptxgenjs", "dist", "pptxgen.bundle.js"), "utf8"),
@@ -50,6 +50,8 @@ async function main() {
     fs.readFile(r("src", "ui", "index.html"), "utf8"),
     base64Dir(path.join(pdfjsDir, "standard_fonts")),
     base64Dir(path.join(pdfjsDir, "cmaps"), [".bcmap"]),
+    // Image decoders (JBIG2, JPEG 2000, ICC colour). The scripting engine is not needed.
+    base64Dir(path.join(pdfjsDir, "wasm"), [".wasm"]).then(({ "quickjs-eval.wasm": _unused, ...rest }) => rest),
   ]);
 
   const [pdfjsBundle, workerBundle, workerBodyBundle] = await Promise.all([
@@ -62,7 +64,7 @@ async function main() {
     }),
   ]);
   const workerBody = workerBodyBundle.outputFiles[0].text;
-  // The font and CMap assets are NOT baked into the worker source: they are
+  // The font, CMap and wasm assets are NOT baked into the worker source: they are
   // ~2.6 MB and the page already carries a copy for the main-thread fallback.
   // workerClient hands them over in the init message instead.
   const workerShim = await fs.readFile(r("src", "convert", "workerShim.js"), "utf8");
@@ -96,6 +98,7 @@ globalThis.__PPTXGEN_SRC__ = ${safeJson(pptxSrc)};
 globalThis.__CONVERTER_WORKER_SRC__ = ${safeJson(workerSource)};
 globalThis.__STANDARD_FONTS__ = ${safeJson(standardFonts)};
 globalThis.__CMAPS__ = ${safeJson(cmaps)};
+globalThis.__PDFJS_WASM__ = ${safeJson(wasm)};
 </script>`;
 
   // A replacer FUNCTION is required: `$&` and `$\'` inside minified library
@@ -118,7 +121,7 @@ globalThis.__CMAPS__ = ${safeJson(cmaps)};
   console.log(`Wrote ${path.relative(root, target)}  ${mb(Buffer.byteLength(out))}  in ${Date.now() - t0} ms`);
   console.log(`  pdf.js ${mb(pdfjsSrc.length)} + worker ${mb(workerSrc.length)}`);
   console.log(`  pptxgenjs ${mb(pptxSrc.length)}`);
-  console.log(`  standard fonts ${Object.keys(standardFonts).length} files, cmaps ${Object.keys(cmaps).length} files`);
+  console.log(`  standard fonts ${Object.keys(standardFonts).length} files, cmaps ${Object.keys(cmaps).length} files, wasm ${Object.keys(wasm).length} files`);
   console.log(`  app ${mb(appJs.length)}`);
   console.log(`  worker ${mb(Buffer.byteLength(workerSource))} (pdf.js ${mb(Buffer.byteLength(pdfjsBundle.outputFiles[0].text))} + worker ${mb(Buffer.byteLength(workerBundle.outputFiles[0].text))} + body ${mb(Buffer.byteLength(workerBody))})`);
 }

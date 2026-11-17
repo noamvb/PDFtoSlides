@@ -178,8 +178,9 @@ export async function readPageSizes(doc)
  * so peak memory stays at one page.
  * @param {PDFDocumentProxy} doc
  * @param {number} pageNumber  1-based
- * @param {{dpi:number, mime:string, quality:number}} opts
- * @returns {Promise<RenderedPage>}
+ * @param {{dpi:number, mime:string, quality:number, textMode?:"image"|"editable"}} opts
+ * @returns {Promise<RenderedPage>}   in editable mode also `textRuns` (page-point
+ *   text runs, [] otherwise) and `textKept` (true when the page stayed a picture)
  */
 export async function renderPage(doc, pageNumber, opts)
 ```
@@ -197,7 +198,11 @@ export async function renderPage(doc, pageNumber, opts)
 export function createDeck(slideSize, title)
 ```
 
-Every slide has a white background. No placeholders, no text boxes, no notes.
+Every slide has a white background. No placeholders, no notes. In the default
+image mode there are also no text boxes: each slide is exactly one picture.
+`addPage`'s optional third argument `textBoxes` (from `layoutRuns` in
+`src/core/textLayout.js`) adds native text boxes above the picture; it is only
+non-empty in Editable text mode.
 
 ## src/core/errors.js
 
@@ -235,6 +240,10 @@ export const CODES = Object.freeze({
  * @property {import("../core/quality.js").QualityKey} quality
  * @property {"image/jpeg"|"image/png"} mime
  * @property {number} jpegQuality      0..1, default 0.92
+ * @property {"image"|"editable"} [textMode]  default/omitted "image": one picture per
+ *   slide, no text boxes. "editable": the PDF's extractable text is left out of the
+ *   picture and added as native text boxes (always black; lookalike fonts). Pages
+ *   whose text cannot be matched safely, or that are scans/hidden-OCR, stay pictures.
  * @property {AbortSignal} signal
  * @property {(p:Progress)=>void} onProgress
  *
@@ -252,7 +261,10 @@ export const CODES = Object.freeze({
  * @param {ConvertJob} job
  * @param {ConvertOptions} opts
  * @returns {Promise<{blob:Blob, filename:string, slideCount:number,
- *                    slideSize:{widthIn:number,heightIn:number}}>}
+ *                    slideSize:{widthIn:number,heightIn:number},
+ *                    textPages:number, keptPages:number}>}
+ *   `textPages` = slides given native text boxes; `keptPages` = pages in
+ *   editable mode left as pictures (0 in image mode).
  */
 export async function convertPdf(job, opts)
 ```

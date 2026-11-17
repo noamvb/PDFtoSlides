@@ -32,6 +32,7 @@ function getWorker() {
       type: "assets",
       standardFonts: globalThis.__STANDARD_FONTS__ ?? null,
       cmaps: globalThis.__CMAPS__ ?? null,
+      wasm: globalThis.__PDFJS_WASM__ ?? null,
     });
   } catch (cause) {
     worker = undefined;
@@ -47,7 +48,7 @@ function getWorker() {
     }
     pending.delete(message.id);
     if (message.type === "done") {
-      current.resolve({ blob: message.blob, filename: current.filename, slideCount: message.slideCount, slideSize: message.slideSize });
+      current.resolve({ blob: message.blob, filename: current.filename, slideCount: message.slideCount, slideSize: message.slideSize, textPages: message.textPages, keptPages: message.keptPages });
     } else if (message.type === "error") {
       current.reject(new PdfError(message.code, message.message, message.detail ? new Error(message.detail) : undefined));
     }
@@ -92,6 +93,7 @@ export async function convertPdfInWorker(job, opts) {
         type: "convert", id, bytes, password: job.password, pages: job.pages,
         dpi: QUALITY_DPI[opts.quality], mime: opts.mime,
         quality: opts.jpegQuality ?? 0.92, title: job.file.name,
+        textMode: opts.textMode === "editable" ? "editable" : "image",
       }, [bytes]);
     } catch (cause) {
       pending.delete(id);

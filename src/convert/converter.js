@@ -1,5 +1,6 @@
 import { CODES, PdfError } from "../core/errors.js";
 import { chooseSlideSize, placeOnSlide } from "../core/slideGeometry.js";
+import { layoutRuns } from "../core/textLayout.js";
 import { pptxNameFor, sanitizeFilename } from "../core/naming.js";
 import { estimatePptxBytes } from "../core/sizeEstimate.js";
 import { QUALITY_DPI } from "../core/quality.js";
@@ -42,6 +43,8 @@ async function convertPdfOnMainThread(job, opts) {
     const slideSize = chooseSlideSize(pageNumbers.map((pageNumber) => sizes[pageNumber - 1]));
     const deck = await createDeck(slideSize, job.file.name);
     const sampleBytes = [];
+    let textPages = 0;
+    let keptPages = 0;
 
     for (let index = 0; index < pageNumbers.length; index += 1) {
       throwIfAborted(signal);
@@ -49,14 +52,14 @@ async function convertPdfOnMainThread(job, opts) {
         dpi: QUALITY_DPI[opts.quality],
         mime: opts.mime,
         quality: opts.jpegQuality ?? 0.92,
+        textMode: opts.textMode,
       });
-      await deck.addPage(
-        rendered,
-        placeOnSlide(
-          { widthPt: rendered.widthPt, heightPt: rendered.heightPt },
-          slideSize,
-        ),
-      );
+      const page = { widthPt: rendered.widthPt, heightPt: rendered.heightPt };
+      const placement = placeOnSlide(page, slideSize);
+      const textBoxes = layoutRuns(rendered.textRuns, page, placement);
+      if (textBoxes.length > 0) textPages += 1;
+      if (rendered.textKept) keptPages += 1;
+      await deck.addPage(rendered, placement, textBoxes);
       sampleBytes.push(rendered.blob.size);
       onProgress({
         phase: "rendering",
@@ -86,8 +89,10 @@ async function convertPdfOnMainThread(job, opts) {
       filename: sanitizeFilename(pptxNameFor(job.file.name)),
       slideCount: pageNumbers.length,
       slideSize,
+      textPages,
+      keptPages,
     };
   } finally {
-    if (doc) await doc.destroy();
+    if (doc) await doc.loadingTask.destroy();
   }
 }

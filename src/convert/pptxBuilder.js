@@ -1,3 +1,4 @@
+import { addTextBoxes } from "../core/textLayout.js";
 import { getPptxGenJS } from "./pdfjs.js";
 
 function blobToBase64(blob) {
@@ -11,7 +12,7 @@ function blobToBase64(blob) {
 
 /**
  * Build a .pptx from rendered pages.
- * @returns {Promise<{addPage(rendered: object, placement: object): Promise<void>, toBlob(): Promise<Blob>}>}
+ * @returns {Promise<{addPage(rendered: object, placement: object, textBoxes?: object[]): Promise<void>, toBlob(): Promise<Blob>}>}
  */
 export async function createDeck(slideSize, title) {
   const P = await getPptxGenJS();
@@ -24,7 +25,7 @@ export async function createDeck(slideSize, title) {
   pptx.author = "PDF to Slides";
 
   return {
-    async addPage(rendered, placement) {
+    async addPage(rendered, placement, textBoxes = []) {
       const b64 = await blobToBase64(rendered.blob);
       const slide = pptx.addSlide();
       slide.background = { color: "FFFFFF" };
@@ -35,6 +36,7 @@ export async function createDeck(slideSize, title) {
         w: placement.w,
         h: placement.h,
       });
+      addTextBoxes(slide, textBoxes);
     },
     toBlob() {
       return pptx.write({ outputType: "blob" });
