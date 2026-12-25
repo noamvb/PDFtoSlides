@@ -1,6 +1,6 @@
 {
   "name": "pdf-to-slides",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Convert PDF pages into a Google Slides-compatible .pptx, entirely in your browser.",
   "scripts": {
     "build": "node build.mjs",

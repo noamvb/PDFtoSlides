@@ -162,6 +162,9 @@ download flow. Chrome asks once per batch for permission to save multiple files.
   Explorer. The folder name is shown instead.
 - **Very large pages are scaled down.** Rendering is capped at 40 megapixels per
   page, and slides at 56 inches, both PowerPoint and memory limits.
+- **Not all damage is noticed.** The app says so when an image, a font or part
+  of a page couldn't be read. A picture whose data is damaged but can still be
+  decoded comes out looking wrong, without a warning.
 - **A tab has finite memory.** Pages are rendered and released one at a time, so
   a several-hundred-page document works, but an enormous one may still exhaust
   a 32-bit browser process.
