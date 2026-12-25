@@ -59,7 +59,13 @@ async function addFiles(list) {
     log.warn(`Rejected ${rejected} non-PDF file(s)`);
   }
   for (const file of incoming) {
-    if (state.entries.some((e) => e.file.name === file.name && e.file.size === file.size)) continue;
+    const twin = state.entries.some((e) => e.file.name === file.name && e.file.size === file.size
+      && e.file.lastModified === file.lastModified);
+    if (twin) {
+      flashNotice(`${file.name} was skipped — it is already in the list.`);
+      log.warn(`Skipped duplicate ${file.name}`);
+      continue;
+    }
     /** @type {Entry} */
     const entry = {
       id: uid(), file, pageCount: 0, rangeExpr: "", pages: null, rangeError: "",
@@ -219,6 +225,7 @@ async function convertAll() {
   }
 
   state.abort = new AbortController();
+  /** @type {HTMLButtonElement} */ ($("#cancel")).disabled = false;
   state.converting = true;
   state.lastRun = null;
   const totalPages = queue.reduce((n, e) => n + pagesOf(e), 0);
