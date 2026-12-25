@@ -42,7 +42,7 @@ const state = {
   /** @type {FileSystemDirectoryHandle|null} */ dirHandle: null,
   /** @type {AbortController|null} */ abort: null,
   converting: false,
-  /** @type {{ok:number, failed:number, names:string[]}|null} */ lastRun: null,
+  /** @type {{ok:number, failed:number, names:string[], warnings?:string[]}|null} */ lastRun: null,
 };
 
 let nextId = 1;
@@ -59,7 +59,13 @@ async function addFiles(list) {
     log.warn(`Rejected ${rejected} non-PDF file(s)`);
   }
   for (const file of incoming) {
-    if (state.entries.some((e) => e.file.name === file.name && e.file.size === file.size)) continue;
+    const twin = state.entries.some((e) => e.file.name === file.name && e.file.size === file.size
+      && e.file.lastModified === file.lastModified);
+    if (twin) {
+      flashNotice(`${file.name} was skipped — it is already in the list.`);
+      log.warn(`Skipped duplicate ${file.name}`);
+      continue;
+    }
     /** @type {Entry} */
     const entry = {
       id: uid(), file, pageCount: 0, rangeExpr: "", pages: null, rangeError: "",
@@ -219,11 +225,12 @@ async function convertAll() {
   }
 
   state.abort = new AbortController();
+  /** @type {HTMLButtonElement} */ ($("#cancel")).disabled = false;
   state.converting = true;
   state.lastRun = null;
   const totalPages = queue.reduce((n, e) => n + pagesOf(e), 0);
   let pagesDone = 0;
-  const result = { ok: 0, failed: 0, names: /** @type {string[]} */ ([]) };
+  const result = { ok: 0, failed: 0, names: /** @type {string[]} */ ([]), warnings: /** @type {string[]} */ ([]) };
   log.info(`Batch started: ${queue.length} file(s), ${totalPages} page(s), ${JSON.stringify(state.settings)}`);
   render();
 
@@ -236,7 +243,7 @@ async function convertAll() {
     const pagesHere = pagesOf(entry);
     try {
       const opts = renderOpts();
-      const { blob, filename, slideCount } = await convertPdf(
+      const { blob, filename, slideCount, warnings = [] } = await convertPdf(
         { file: entry.file, password: entry.password ?? undefined, pages: entry.pages },
         {
           quality: state.settings.quality,
@@ -261,6 +268,11 @@ async function convertAll() {
       entry.message = `${slideCount} slide${slideCount === 1 ? "" : "s"} · ${formatBytes(blob.size)}`;
       result.ok++;
       result.names.push(written);
+      if (warnings.length) {
+        entry.message += ` · ${warnings.join(" ")}`;
+        result.warnings.push(`${written}: ${warnings.join(" ")}`);
+        log.warn(`${written} is incomplete: ${warnings.join(" ")}`);
+      }
       log.info(`Converted ${entry.file.name} -> ${written} (${slideCount} slides, ${blob.size} bytes)`);
     } catch (err) {
       const e = /** @type {PdfError} */ (err);
@@ -511,16 +523,17 @@ function renderResults() {
   const run = state.lastRun;
   card.hidden = !run || state.converting;
   if (!run || state.converting) return;
-  const ok = run.failed === 0 && !run.cancelled;
+  const warnings = run.warnings ?? [];
+  const ok = run.failed === 0 && !run.cancelled && !warnings.length;
   $("#result-head").className = `result-head ${ok ? "ok" : "err"}`;
   $("#result-icon").replaceChildren(icon(ok ? "check" : "alert"));
   $("#result-title").textContent = run.cancelled
     ? "Conversion cancelled"
     : run.failed === 0
-      ? "Conversion complete"
+      ? warnings.length ? "Converted with warnings" : "Conversion complete"
       : `${run.ok} converted, ${run.failed} failed`;
   $("#result-detail").textContent = run.ok
-    ? `Saved to ${makeOutput(state.dirHandle).label}: ${run.names.join(", ")}`
+    ? [`Saved to ${makeOutput(state.dirHandle).label}: ${run.names.join(", ")}`, ...warnings].join(" — ")
     : "Nothing was saved.";
   $("#result-path").hidden = !state.dirHandle || !run.ok;
 

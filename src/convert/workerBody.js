@@ -1,6 +1,7 @@
-import { CODES } from "../core/errors.js";
+import { CODES, PACKAGING_FAILED } from "../core/errors.js";
 import { chooseSlideSize, placeOnSlide } from "../core/slideGeometry.js";
 import { estimatePptxBytes } from "../core/sizeEstimate.js";
+import { captureWarnings, XFA_WARNING } from "../core/warnings.js";
 
 const cancelled = new Set();
 
@@ -34,6 +35,7 @@ function mapOpenError(cause) {
 function mapError(cause) {
   if (cause?.__renderError) return [CODES.RENDER_FAILED, cause.message];
   if (cause?.__noPages) return [CODES.RENDER_FAILED, "No pages selected."];
+  if (cause?.__writeError) return [CODES.WRITE_FAILED, cause.message];
   return mapOpenError(cause);
 }
 
@@ -117,9 +119,13 @@ async function convert(message) {
   post({ type: "progress", id, phase: "opening", page: 0, pageCount: 0, estimatedBytes: 0 });
 
   let doc;
+  const warnings = new Set();
+  const stopListening = captureWarnings(warnings);
   try {
     doc = await self.pdfjsLib.getDocument(documentParams(bytes, password)).promise;
     if (checkCancelled(id)) return;
+    const metadata = await doc.getMetadata().catch(() => null);
+    if (metadata?.info?.IsXFAPresent) warnings.add(XFA_WARNING);
     const sizes = [];
     for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
       const page = await doc.getPage(pageNumber);
@@ -188,9 +194,17 @@ async function convert(message) {
       pageCount: pageNumbers.length,
       estimatedBytes: estimatePptxBytes(sampleBytes, pageNumbers.length),
     });
-    const blob = await deck.toBlob();
+    let blob;
+    try {
+      blob = await deck.toBlob();
+    } catch (cause) {
+      const error = new Error(PACKAGING_FAILED);
+      error.__writeError = true;
+      error.stack = `${error.stack}\nCaused by: ${cause?.stack || cause}`;
+      throw error;
+    }
     if (checkCancelled(id)) return;
-    post({ type: "done", id, blob, slideCount: pageNumbers.length, slideSize });
+    post({ type: "done", id, blob, slideCount: pageNumbers.length, slideSize, warnings: [...warnings] });
   } catch (cause) {
     if (cancelled.has(id)) {
       post(cancelledError(id));
@@ -200,6 +214,7 @@ async function convert(message) {
     post({ type: "error", id, code, message, detail: cause?.stack || String(cause) });
   } finally {
     if (doc) await doc.destroy();
+    stopListening();
     cancelled.delete(id);
   }
 }
