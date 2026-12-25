@@ -3,7 +3,7 @@ import { chooseSlideSize, placeOnSlide } from "../core/slideGeometry.js";
 import { pptxNameFor, sanitizeFilename } from "../core/naming.js";
 import { estimatePptxBytes } from "../core/sizeEstimate.js";
 import { QUALITY_DPI } from "../core/quality.js";
-import { captureWarnings, XFA_WARNING } from "../core/warnings.js";
+import { captureWarnings, describeWarning, XFA_WARNING } from "../core/warnings.js";
 import { createDeck } from "./pptxBuilder.js";
 import { openPdf, readPageSizes, renderPage } from "./pdfRenderer.js";
 import { convertPdfInWorker, workerSupported } from "./workerClient.js";
@@ -34,10 +34,15 @@ async function convertPdfOnMainThread(job, opts) {
   let doc;
   const warnings = new Set();
   // From file:// pdf.js can't start its own worker, so it logs to this console.
+  // Over http it can, and getPdfjs has that worker post its warnings instead.
   const stopListening = captureWarnings(warnings);
   try {
     const buf = await job.file.arrayBuffer();
     doc = await openPdf(buf, job.password);
+    doc.loadingTask?._worker?.port?.addEventListener?.("message", ({ data }) => {
+      const description = describeWarning(data?.pdfWarning);
+      if (description) warnings.add(description);
+    });
     const metadata = await doc.getMetadata().catch(() => null);
     if (metadata?.info?.IsXFAPresent) warnings.add(XFA_WARNING);
     const sizes = await readPageSizes(doc);

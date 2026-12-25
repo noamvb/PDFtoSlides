@@ -11,6 +11,39 @@ test("pdf.js warnings about lost content are described", () => {
   assert.match(describeWarning('Warning: FormatError: Required "loca" table is not found'), /missing/i);
 });
 
+test("every pdf.js 4.10 message for skipped content is described", () => {
+  for (const message of [
+    'Invalid stream: "FormatError: x"',
+    'Filter "FooDecode" is not supported.',
+    'getContentStream - ignoring sub-stream (5R): "FormatError: x".',
+    'parseShading - ignoring shading: "FormatError: x".',
+    'handleTilingType - ignoring pattern: "FormatError: x".',
+    'getOperatorList - ignoring operator: 19',
+    'getOperatorList - ignoring annotation data during "page 0" task: "x".',
+    '_parsedAnnotations: "x".',
+    'Skipping command re: expected 4 args, but received 1 args.',
+    'getAllPageDicts - Skipping invalid first page: "x".',
+    'ensureStateFont: "FormatError: x".',
+    'Font file is empty in "A" (g_f1)',
+    'Type3 font resource "a" is not available.',
+    'Type3 character "a" is not available.',
+    'getPathGenerator - ignoring character: "x".',
+    "JPEG ran out of data -- ignoring the rest of the image data.",
+  ]) assert.notEqual(describeWarning(`Warning: ${message}`), null, message);
+});
+
+test("pdf.js recovering or restyling is not reported", () => {
+  for (const message of [
+    "Indexing all PDF objects",
+    'getTransferableImage - failed: "x".',
+    'getTextContent - ignoring XObject: "x".',
+    'getOperatorList - ignoring ExtGState: "x".',
+    'parseColorSpace - ignoring ColorSpace: "x".',
+    'Empty "FlateDecode" stream.',
+    "Unterminated string",
+  ]) assert.equal(describeWarning(`Warning: ${message}`), null, message);
+});
+
 test("harmless pdf.js chatter is ignored", () => {
   assert.equal(describeWarning("Warning: Setting up fake worker."), null);
   assert.equal(describeWarning("Warning: TT: undefined function: 32"), null);

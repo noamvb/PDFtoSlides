@@ -3,6 +3,17 @@ import { CODES, PdfError } from "../core/errors.js";
 let pdfjsPromise;
 let pptxPromise;
 
+// Prepended to the pdf.js worker, so the page hears its warnings when it runs as
+// a real worker (served over http). pdf.js ignores messages that aren't its own.
+const FORWARD_WARNINGS = `if (typeof WorkerGlobalScope !== "undefined") {
+  const log = console.log.bind(console);
+  console.log = (...args) => {
+    if (String(args[0]).startsWith("Warning: ")) self.postMessage({ pdfWarning: String(args[0]) });
+    log(...args);
+  };
+}
+`;
+
 function assetError(cause) {
   return new PdfError(CODES.RENDER_FAILED, "Converter assets failed to load.", cause);
 }
@@ -26,7 +37,7 @@ export function getPdfjs() {
         }
 
         const workerBlobUrl = URL.createObjectURL(
-          new Blob([workerSource], { type: "text/javascript" }),
+          new Blob([FORWARD_WARNINGS, workerSource], { type: "text/javascript" }),
         );
         const pdfjsBlobUrl = URL.createObjectURL(
           new Blob([source], { type: "text/javascript" }),
