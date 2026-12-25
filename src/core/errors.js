@@ -12,6 +12,9 @@ export class PdfError extends Error {
   }
 }
 
+export const PACKAGING_FAILED =
+  "The PowerPoint file couldn't be put together. Try a lower quality or fewer pages.";
+
 export const CODES = Object.freeze({
   PASSWORD_REQUIRED: "PASSWORD_REQUIRED",
   PASSWORD_WRONG: "PASSWORD_WRONG",

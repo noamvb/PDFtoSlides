@@ -1,8 +1,9 @@
-import { CODES, PdfError } from "../core/errors.js";
+import { CODES, PACKAGING_FAILED, PdfError } from "../core/errors.js";
 import { chooseSlideSize, placeOnSlide } from "../core/slideGeometry.js";
 import { pptxNameFor, sanitizeFilename } from "../core/naming.js";
 import { estimatePptxBytes } from "../core/sizeEstimate.js";
 import { QUALITY_DPI } from "../core/quality.js";
+import { captureWarnings, XFA_WARNING } from "../core/warnings.js";
 import { createDeck } from "./pptxBuilder.js";
 import { openPdf, readPageSizes, renderPage } from "./pdfRenderer.js";
 import { convertPdfInWorker, workerSupported } from "./workerClient.js";
@@ -31,9 +32,14 @@ async function convertPdfOnMainThread(job, opts) {
   onProgress({ phase: "opening", page: 0, pageCount: 0, estimatedBytes: 0 });
 
   let doc;
+  const warnings = new Set();
+  // From file:// pdf.js can't start its own worker, so it logs to this console.
+  const stopListening = captureWarnings(warnings);
   try {
     const buf = await job.file.arrayBuffer();
     doc = await openPdf(buf, job.password);
+    const metadata = await doc.getMetadata().catch(() => null);
+    if (metadata?.info?.IsXFAPresent) warnings.add(XFA_WARNING);
     const sizes = await readPageSizes(doc);
     const pageNumbers = job.pages ?? sizes.map((_, index) => index + 1);
     if (pageNumbers.length === 0) {
@@ -74,7 +80,13 @@ async function convertPdfOnMainThread(job, opts) {
       pageCount: pageNumbers.length,
       estimatedBytes: estimatePptxBytes(sampleBytes, pageNumbers.length),
     });
-    const blob = await deck.toBlob();
+    let blob;
+    try {
+      blob = await deck.toBlob();
+    } catch (cause) {
+      throw new PdfError(CODES.WRITE_FAILED, PACKAGING_FAILED, cause);
+    }
+    throwIfAborted(signal);
     onProgress({
       phase: "done",
       page: pageNumbers.length,
@@ -86,8 +98,10 @@ async function convertPdfOnMainThread(job, opts) {
       filename: sanitizeFilename(pptxNameFor(job.file.name)),
       slideCount: pageNumbers.length,
       slideSize,
+      warnings: [...warnings],
     };
   } finally {
     if (doc) await doc.destroy();
+    stopListening();
   }
 }

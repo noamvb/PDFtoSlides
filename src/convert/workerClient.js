@@ -1,4 +1,4 @@
-import { CODES, PdfError } from "../core/errors.js";
+import { CODES, PACKAGING_FAILED, PdfError } from "../core/errors.js";
 import { pptxNameFor, sanitizeFilename } from "../core/naming.js";
 import { QUALITY_DPI } from "../core/quality.js";
 
@@ -42,18 +42,24 @@ function getWorker() {
     const current = pending.get(message?.id);
     if (!current) return;
     if (message.type === "progress") {
+      current.phase = message.phase;
       current.onProgress(message);
       return;
     }
     pending.delete(message.id);
     if (message.type === "done") {
-      current.resolve({ blob: message.blob, filename: current.filename, slideCount: message.slideCount, slideSize: message.slideSize });
+      current.resolve({ blob: message.blob, filename: current.filename, slideCount: message.slideCount, slideSize: message.slideSize, warnings: message.warnings });
     } else if (message.type === "error") {
       current.reject(new PdfError(message.code, message.message, message.detail ? new Error(message.detail) : undefined));
     }
   };
   worker.onerror = (event) => {
-    for (const current of pending.values()) current.reject(new PdfError(CODES.CORRUPT, "This PDF couldn't be opened.", new Error(event.message)));
+    for (const current of pending.values()) {
+      const [code, text] = current.phase === "packaging"
+        ? [CODES.WRITE_FAILED, PACKAGING_FAILED]
+        : [CODES.CORRUPT, "This PDF couldn't be opened."];
+      current.reject(new PdfError(code, text, new Error(event.message)));
+    }
     pending.clear();
     worker?.terminate();
     worker = undefined;

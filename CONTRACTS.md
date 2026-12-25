@@ -222,6 +222,20 @@ export const CODES = Object.freeze({
 });
 ```
 
+## src/core/warnings.js
+
+```js
+/** Added to a result's warnings when the PDF is an XFA form. */
+export const XFA_WARNING
+
+/** @returns {string|null} user-facing text for a pdf.js "Warning: ..." line
+ *  that means content was lost; null for anything else. */
+export function describeWarning(line)
+
+/** Collect descriptions from `target.log` into `found`; returns a stop function. */
+export function captureWarnings(found, target = console)
+```
+
 ## src/convert/converter.js
 
 ```js
@@ -252,7 +266,8 @@ export const CODES = Object.freeze({
  * @param {ConvertJob} job
  * @param {ConvertOptions} opts
  * @returns {Promise<{blob:Blob, filename:string, slideCount:number,
- *                    slideSize:{widthIn:number,heightIn:number}}>}
+ *                    slideSize:{widthIn:number,heightIn:number},
+ *                    warnings:string[]}>}  what is missing from the deck, if anything
  */
 export async function convertPdf(job, opts)
 ```
